@@ -1,0 +1,536 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title data-id="th-modified">ATINO 即时翻译</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans:wght@500;700&family=Noto+Sans+SC:wght@500;700&family=Noto+Sans+TC:wght@500;700&family=Noto+Sans+Arabic:wght@500;700&display=swap" rel="stylesheet">
+<style>
+:root{--acc:#2fd3a0;--c1:#2fd3a0;--c2:#5aa9ff;--bar:rgba(12,14,18,.86);--ink:#f3f5f7;--mut:#9aa3ad}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:#000;color:var(--ink);font-family:"Noto Sans","Noto Sans TC","Noto Sans SC","Noto Sans Arabic",system-ui,sans-serif;overflow:hidden}
+#stage{position:fixed;inset:0;background:#000}
+video{width:100%;height:100%;object-fit:cover;background:#111}
+video.mirror{transform:scaleX(-1)}
+video.fit{object-fit:contain}
+#empty{position:absolute;left:0;right:0;top:0;bottom:var(--bh,50vh);display:grid;place-items:center;text-align:center;padding:24px;color:var(--mut)}
+#empty b{display:block;color:var(--ink);font-size:22px;margin-bottom:8px}
+#bar{position:fixed;top:0;left:0;right:0;z-index:5;background:var(--bar);backdrop-filter:blur(8px);padding:10px 12px;display:flex;flex-wrap:wrap;gap:8px;align-items:center;transition:transform .25s}
+body.clean #bar{transform:translateY(-110%)}
+#bar label{font-size:12px;color:var(--mut);display:flex;flex-direction:column;gap:3px}
+select,button,input[type=text]{font:inherit;font-size:15px;border-radius:10px;border:1px solid #333a44;background:#1b1f26;color:var(--ink);padding:8px 10px;min-height:40px}
+button{cursor:pointer}
+button.main{background:var(--acc);color:#04261b;border:0;font-weight:700;padding:8px 16px}
+button.main.on{background:#ff4d5e;color:#fff}
+.sep{flex:1}
+#dot{width:10px;height:10px;border-radius:50%;background:#555;display:inline-block;margin-right:6px;flex:none}
+#dot.live{background:#ff4d5e;animation:p 1.4s infinite}
+@keyframes p{70%{box-shadow:0 0 0 10px rgba(255,77,94,0)}0%{box-shadow:0 0 0 0 rgba(255,77,94,.7)}}
+#status{font-size:13px;color:var(--mut);display:flex;align-items:center}
+#more{position:fixed;top:70px;right:12px;z-index:6;width:min(340px,calc(100vw - 24px));background:var(--bar);backdrop-filter:blur(8px);border-radius:14px;padding:14px;display:none;flex-direction:column;gap:12px;max-height:calc(100vh - 90px);overflow:auto}
+#more.open{display:flex}
+#more .row{display:flex;justify-content:space-between;align-items:center;gap:10px;font-size:14px}
+#more input[type=range]{width:150px}
+#more h4{margin:4px 0 0;font-size:13px;color:var(--mut);font-weight:500}
+#test{display:flex;gap:6px}#test input{flex:1}
+@media (max-width:700px){#bar label span.lg{display:none}#hint{display:none}#bar label{flex:1 1 38%}#bar select{width:100%;font-size:14px}#bar{gap:6px;padding:8px}}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+<meta property="og:title" content="ATINO 即时翻译" data-id="th-modified" ><meta name="description" content="index (4)" data-id="th-modified" ><meta property="og:description" content="index (4)" data-id="th-modified" ><meta property="og:image:width" content="1501" data-id="th-modified" ><meta property="og:image:height" content="1501" data-id="th-modified" ><meta property="og:image:type" content="image/png" data-id="th-modified" ><meta property="og:type" content="website" data-id="th-modified" ><style>.ph :lang(zh),.ph :lang(yue){font-family:"STFangsong","FangSong","Songti SC","SimSun","Noto Serif CJK SC",serif}</style></head>
+<body>
+<div id="stage">
+  <video id="cam" autoplay playsinline muted class="mirror"></video>
+  <div id="empty"><div><b>ATINO 即时翻译</b>Elige arriba los dos idiomas.<br>Luego toca la bandera de la persona que va a hablar.</div></div>
+</div>
+
+<div id="bar">
+  <button id="go" class="main">▶ Iniciar</button>
+  <label><span class="lg">Persona 1 habla</span><select id="l1"></select></label>
+  <label><span class="lg">Persona 2 habla</span><select id="l2"></select></label>
+  <div class="sep"></div>
+  <div id="status"><span id="dot"></span><span id="stxt">Detenido</span></div>
+  <button id="fs" title="Pantalla completa (tecla F)">Pantalla completa ⛶</button>
+  <button id="dlgb" title="Ver todo el diálogo (tecla D)">📜 Diálogo</button>
+  <button id="wipe" title="Borrar la conversación de la pantalla">Limpiar</button>
+  <button id="hide" title="Ocultar controles (tecla H)">Ocultar</button>
+  <button id="cfg">⚙ Ajustes</button>
+</div>
+
+<div id="more">
+  <button id="xmore" style="align-self:flex-end">✕ Cerrar ajustes</button>
+  <div class="row">Cámara <select id="camsel" style="max-width:190px"></select></div>
+  <div class="row">Efecto espejo <input type="checkbox" id="mir" checked></div>
+  <div class="row">Mostrar video completo (sin recortar) <input type="checkbox" id="fit"></div>
+  <h4>Conversación</h4>
+  <div class="row">Tamaño de letra <input type="range" id="size" min="16" max="60" value="24"></div>
+  <div class="row">Alto del área de conversación <input type="range" id="bh" min="25" max="80" value="50"></div>
+  <div class="row">Fondo oscuro <input type="range" id="bgo" min="0" max="100" value="70"></div>
+  <div class="row">Mostrar también el texto original <input type="checkbox" id="orig" checked></div>
+  <h4>Probar traducción sin micrófono</h4>
+  <div id="test"><input type="text" id="ttxt" placeholder="Escribe una frase…"><button id="tbtn">Probar</button></div>
+  <h4>Transcripción de la sesión</h4>
+  <div class="row"><button id="dl">Descargar .txt</button></div>
+</div>
+
+<style>
+#subs{position:fixed;left:0;right:0;bottom:0;height:var(--bh,50vh);z-index:4;display:flex;flex-direction:column;background:rgba(6,8,12,var(--bg,.7));backdrop-filter:blur(2px);border-top:1px solid rgba(255,255,255,.08)}
+#talk{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px;padding:8px 10px}
+.tb{display:flex;align-items:center;gap:10px;justify-content:center;min-height:58px;border-radius:14px;border:2px solid #333a44;background:#151a21;color:var(--ink);font-weight:700;font-size:17px;padding:6px 10px;text-align:start}
+.tb .fl{font-size:30px;line-height:1}
+.tb small{display:block;font-size:12px;font-weight:500;color:var(--mut)}
+.tb .nm{min-width:0;overflow:hidden;text-overflow:ellipsis}
+#t1.on{border-color:var(--c1);background:color-mix(in srgb,var(--c1) 22%,#151a21);box-shadow:0 0 0 3px color-mix(in srgb,var(--c1) 35%,transparent)}
+#t2.on{border-color:var(--c2);background:color-mix(in srgb,var(--c2) 22%,#151a21);box-shadow:0 0 0 3px color-mix(in srgb,var(--c2) 35%,transparent)}
+.tb.on small{color:#fff}
+#box{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;display:flex;flex-direction:column;gap:10px;padding:6px 12px 14px;scrollbar-width:thin}
+.ph{display:flex;flex-direction:column;gap:3px;max-width:88%;padding:8px 12px;border-radius:14px;background:rgba(255,255,255,.07)}
+.ph.s1{align-self:flex-start;border-inline-start:4px solid var(--c1)}
+.ph.s2{align-self:flex-end;border-inline-end:4px solid var(--c2)}
+.ph .who{font-size:12px;color:var(--mut)}
+.ph .t{font-size:var(--fs,24px);font-weight:700;color:#fff;line-height:1.3;overflow-wrap:anywhere}
+.ph .o{font-size:calc(var(--fs,24px)*.68);font-weight:500;color:#ffe680;line-height:1.3;overflow-wrap:anywhere}
+.ph.cur .t:empty::after{content:"…"}
+.ph .o:empty{display:none}
+body.noorig .ph .o{display:none}
+[dir=rtl]{font-family:"Noto Sans Arabic","Noto Sans",sans-serif}
+#hello{color:var(--mut);text-align:center;font-size:14px;margin:auto 0}
+#down{position:absolute;right:12px;bottom:12px;display:none;font-size:13px;padding:6px 12px;min-height:0;background:#2b313b}
+#dlg{position:fixed;inset:0;z-index:8;background:#0d1015;display:none;flex-direction:column}
+#dlg.open{display:flex}
+.dh{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:10px 12px;border-bottom:1px solid #252b34;flex-wrap:wrap}
+#dlist{flex:1;overflow-y:auto;padding:12px 14px 40px;display:flex;flex-direction:column;gap:12px}
+#dlist .ph{max-width:94%}#dlist .ph .t{font-size:19px}#dlist .ph .o{font-size:15px}
+#hint{position:fixed;top:66px;right:12px;font-size:12px;color:rgba(255,255,255,.45);z-index:3}
+body.clean #hint{display:none}
+#msg{position:fixed;top:80px;left:50%;transform:translateX(-50%);z-index:9;background:#ff4d5e;color:#fff;padding:10px 16px;border-radius:10px;font-size:14px;display:none;max-width:92vw;text-align:center}
+@media (max-width:520px){.tb{font-size:15px;gap:6px}.tb .fl{font-size:24px}}
+</style>
+<div id="subs">
+  <div id="talk">
+    <button class="tb" id="t1"><span class="fl" id="f1"></span><span class="nm"><span id="n1"></span><small id="h1">Toca para hablar</small></span></button>
+    <button class="tb" id="t2"><span class="fl" id="f2"></span><span class="nm"><span id="n2"></span><small id="h2">Toca para hablar</small></span></button>
+  </div>
+  <div id="box"></div>
+  <button id="down">↓ Ir al final</button>
+</div>
+<div id="dlg"><div class="dh"><b>Diálogo completo</b><span><button id="dcopy">Copiar todo</button> <button id="dclose">✕ Cerrar</button></span></div><div id="dlist"></div></div>
+<div id="msg"></div>
+<div id="hint">Teclas 1 y 2: quién habla · S: cambiar · H: ocultar · F: pantalla completa</div>
+
+<script>
+{
+// ---------- idiomas ----------
+// [código de voz, código de traducción, nombre, rtl, bandera, nombre propio, "toca para hablar" en ese idioma]
+const LANGS=[
+ ["es-EC","es","Español (Ecuador)",0,"🇪🇨","Español","Toca para hablar"],
+ ["es-ES","es","Español (España)",0,"🇪🇸","Español","Toca para hablar"],
+ ["es-MX","es","Español (México)",0,"🇲🇽","Español","Toca para hablar"],
+ ["en-US","en","Inglés (EE. UU.)",0,"🇺🇸","English","Tap to speak"],
+ ["en-GB","en","Inglés (Reino Unido)",0,"🇬🇧","English","Tap to speak"],
+ ["zh-CN","zh-CN","Chino mandarín – letra simplificada (China)",0,"🇨🇳","中文（简体）","点这里说话"],
+ ["yue-Hant-HK","zh-TW","Chino cantonés (Hong Kong)",0,"🇭🇰","廣東話","撳呢度講嘢"],
+ ["ar-EG","ar","Árabe (Egipto)",1,"🇪🇬","العربية","اضغط للتحدث"],
+ ["ar-SA","ar","Árabe (Arabia Saudita)",1,"🇸🇦","العربية","اضغط للتحدث"],
+ ["fr-FR","fr","Francés",0,"🇫🇷","Français","Touchez pour parler"],
+ ["pt-BR","pt","Portugués (Brasil)",0,"🇧🇷","Português","Toque para falar"],
+ ["it-IT","it","Italiano",0,"🇮🇹","Italiano","Tocca per parlare"],
+ ["de-DE","de","Alemán",0,"🇩🇪","Deutsch","Zum Sprechen tippen"],
+ ["ja-JP","ja","Japonés",0,"🇯🇵","日本語","タップして話す"],
+ ["ko-KR","ko","Coreano",0,"🇰🇷","한국어","눌러서 말하기"],
+ ["ru-RU","ru","Ruso",0,"🇷🇺","Русский","Нажмите, чтобы говорить"]
+];
+const $=id=>document.getElementById(id);
+const l1=$("l1"),l2=$("l2");
+LANGS.forEach(l=>{ l1.add(new Option(l[4]+" "+l[2],l[0])); l2.add(new Option(l[4]+" "+l[2],l[0])); });
+const store={get:(k,d)=>{try{const v=localStorage.getItem("subs_"+k);return v===null?d:v}catch(e){return d}},set:(k,v)=>{try{localStorage.setItem("subs_"+k,v)}catch(e){}}};
+const L=v=>LANGS.find(l=>l[0]===v)||LANGS[0];
+l1.value=L(store.get("p1","es-EC"))[0]; const savedP2=store.get("p2","zh-CN"); l2.value=LANGS.some(l=>l[0]===savedP2)?savedP2:"zh-CN";
+let side=1; // quién está hablando ahora: 1 o 2
+const SRC=()=>side===1?l1.value:l2.value;
+const DST=()=>side===1?l2.value:l1.value;
+
+// ---------- traducción ----------
+const cache=new Map();
+async function translate(text,sl,tl){
+  if(!text.trim()) return "";
+  if(sl===tl) return text;
+  if(sl.startsWith("zh")) sl="auto"; // detecta letra tradicional o simplificada
+  const key=sl+"|"+tl+"|"+text;
+  if(cache.has(key)) return cache.get(key);
+  let out="";
+  try{
+    const u="https://translate.googleapis.com/translate_a/single?client=gtx&dt=t&sl="+encodeURIComponent(sl)+"&tl="+encodeURIComponent(tl)+"&q="+encodeURIComponent(text);
+    const r=await fetch(u); if(!r.ok) throw 0;
+    const d=await r.json(); out=d[0].map(x=>x[0]).join("");
+  }catch(e){
+    try{
+      const u="https://api.mymemory.translated.net/get?q="+encodeURIComponent(text.slice(0,480))+"&langpair="+encodeURIComponent(sl==="auto"?"zh-TW":sl)+"|"+encodeURIComponent(tl);
+      const r=await fetch(u); const d=await r.json(); out=d.responseData.translatedText||"";
+    }catch(e2){ showMsg("No se pudo traducir: revisa tu conexión a internet."); }
+  }
+  if(cache.size>400) cache.clear();
+  cache.set(key,out); return out;
+}
+
+// ---------- conversación ----------
+const box=$("box"),downBtn=$("down");
+const hist=[]; let cur=null,seq=0,shown=0,stick=true;
+const log=[];
+function phrase(p,cls){
+  const d=document.createElement("div"); d.className="ph s"+p.side+" "+cls;
+  const w=document.createElement("span"); w.className="who"; w.textContent=p.flag+" "+(p.time||"hablando…");
+  const t=document.createElement("span"); t.className="t"; t.textContent=p.t||""; t.dir=p.tr?"rtl":"ltr"; t.lang=p.tl||"";
+  const o=document.createElement("span"); o.className="o"; o.textContent=p.o||""; o.dir=p.orr?"rtl":"ltr"; o.lang=p.sl||"";
+  d.append(w,t,o); return d;
+}
+function fill(el,withHello){
+  el.textContent="";
+  if(!hist.length&&!cur&&withHello){ const e=document.createElement("div"); e.id="hello"; e.textContent="Aquí aparecerá toda la conversación. Desliza hacia arriba para leer desde el inicio."; el.appendChild(e); }
+  hist.forEach(p=>el.appendChild(phrase(p,"old")));
+  if(cur) el.appendChild(phrase(cur,"cur"));
+}
+function renderDlg(){
+  if(!$("dlg").classList.contains("open")) return;
+  const dl=$("dlist"), atEnd=dl.scrollTop+dl.clientHeight>=dl.scrollHeight-40;
+  fill(dl,true); if(atEnd) dl.scrollTop=dl.scrollHeight;
+}
+function render(){
+  renderDlg(); fill(box,true);
+  if(stick) box.scrollTop=box.scrollHeight;
+  downBtn.style.display=(!stick&&box.scrollHeight>box.clientHeight)?"block":"none";
+}
+box.addEventListener("scroll",()=>{ stick=box.scrollTop+box.clientHeight>=box.scrollHeight-30; downBtn.style.display=stick?"none":"block"; });
+downBtn.onclick=()=>{stick=true;box.scrollTop=box.scrollHeight;downBtn.style.display="none";};
+function wipe(){ hist.length=0; cur=null; render(); }
+function info(){ const s=L(SRC()),d=L(DST()); return {side,flag:s[4],tr:!!d[3],orr:!!s[3],sl:s[1],tl:d[1]}; }
+function setCur(text){ cur=Object.assign(cur||info(),{o:text.trim()}); render(); }
+async function show(text,final){
+  text=text.trim(); if(!text) return;
+  const my=++seq; const base=cur||info(); const sl=base.sl,tl=base.tl;
+  if(final){
+    const p=Object.assign({},base,{o:text,t:(cur&&cur.t)||"",time:new Date().toLocaleTimeString([], {hour:"2-digit",minute:"2-digit"})});
+    cur=null; hist.push(p); render();
+    const t=await translate(text,sl,tl);
+    p.t=t; render();
+    if(t) log.push("["+new Date().toLocaleTimeString()+"] "+p.flag+" "+text+"\n    → "+t.trim());
+  }else{
+    setCur(text);
+    const t=await translate(text,sl,tl);
+    if(my<shown||!cur) return; shown=my;
+    cur.t=t; render();
+  }
+}
+
+// ---------- reconocimiento de voz ----------
+const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+let rec=null,running=false,lastInterim=0,interimTimer=null,stream=null;
+// Une los resultados sin repetir (Android a veces repite lo ya dicho)
+const norm=x=>x.toLowerCase().replace(/[\s.,!?¡¿，。！？、]+/g,"");
+function joinRes(list,sep){
+  let acc="";
+  for(const t of list){
+    if(!t) continue;
+    const na=norm(acc),nt=norm(t);
+    if(!acc) acc=t;
+    else if(nt.startsWith(na)) acc=t;
+    else if(na.endsWith(nt)) continue;
+    else acc+=sep+t;
+  }
+  return acc.trim();
+}
+let committed=0,sessText="",finalLen=0,pauseT=null;
+function sepNow(){ return /^(zh|ja|yue|cmn)/.test(SRC())?"":" "; }
+function pending(upto){ return sessText.slice(committed,upto).trim(); }
+function commit(upto){
+  if(upto<=committed) return;
+  const txt=pending(upto); committed=upto;
+  if(txt) show(txt,true); else { cur=null; render(); }
+}
+function liveUpdate(){
+  const txt=pending(sessText.length);
+  if(!txt){ cur=null; render(); return; }
+  setCur(txt);
+  const now=Date.now(), wait=Math.max(0,400-(now-lastInterim));
+  clearTimeout(interimTimer);
+  interimTimer=setTimeout(()=>{lastInterim=Date.now(); const t2=pending(sessText.length); if(t2) show(t2,false);},wait);
+}
+function startRec(){
+  if(!SR){showMsg("Este navegador no reconoce voz. Usa Google Chrome o Microsoft Edge.");return;}
+  const r=new SR(); rec=r; r.lang=SRC(); r.continuous=true; r.interimResults=true; r.maxAlternatives=1;
+  committed=0; sessText=""; finalLen=0;
+  r.onresult=e=>{
+    if(rec!==r) return;
+    const sep=sepNow(), fins=[], ints=[];
+    for(let i=0;i<e.results.length;i++){
+      const x=e.results[i], t=x[0].transcript.trim();
+      (x.isFinal?fins:ints).push(t);
+    }
+    const f=joinRes(fins,sep), all=joinRes(fins.concat(ints),sep);
+    if(all.length<committed) committed=Math.min(committed,f.length);
+    sessText=all; finalLen=Math.min(f.length,all.length);
+    if(finalLen-committed>160) commit(finalLen);
+    liveUpdate();
+    clearTimeout(pauseT);
+    pauseT=setTimeout(()=>{ commit(finalLen); liveUpdate(); },1600);
+  };
+  r.onerror=e=>{
+    if(e.error==="not-allowed"||e.error==="service-not-allowed"){showMsg("Chrome no dio permiso al micrófono. Permítelo en el candado de la barra de direcciones.");stop();}
+    else if(e.error==="network") showMsg("El reconocimiento de voz necesita internet.");
+  };
+  r.onend=()=>{
+    if(rec!==r) return;
+    clearTimeout(pauseT); clearTimeout(interimTimer);
+    commit(sessText.length);
+    committed=0; sessText=""; finalLen=0;
+    if(running){ try{r.start();}catch(e){setTimeout(()=>{try{running&&rec===r&&r.start()}catch(_){}} ,300);} }
+  };
+  try{r.start();}catch(e){}
+}
+function stopRec(){
+  clearTimeout(pauseT); clearTimeout(interimTimer);
+  if(sessText) commit(sessText.length);
+  committed=0; sessText="";
+  if(rec){ const r=rec; rec=null; r.onend=null; try{r.abort();}catch(e){} }
+}
+
+// ---------- cámara ----------
+async function startCam(id){
+  if(stream) stream.getTracks().forEach(t=>t.stop());
+  const v={width:{ideal:1920},height:{ideal:1080}};
+  if(id) v.deviceId={exact:id}; else v.facingMode="user";
+  stream=await navigator.mediaDevices.getUserMedia({video:v,audio:false});
+  $("cam").srcObject=stream; $("empty").style.display="none";
+  const devs=(await navigator.mediaDevices.enumerateDevices()).filter(d=>d.kind==="videoinput");
+  const cs=$("camsel"),cid=stream.getVideoTracks()[0].getSettings().deviceId;
+  cs.innerHTML=""; devs.forEach((d,i)=>cs.add(new Option(d.label||("Cámara "+(i+1)),d.deviceId)));
+  if(cid) cs.value=cid;
+}
+async function start(){
+  if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){showMsg("No se puede usar la cámara aquí. Abre la página en Google Chrome.");return;}
+  try{ await startCam(store.get("cam","")||null); }
+  catch(e){ try{ await startCam(null);}catch(e2){ showMsg("No se pudo abrir la cámara: "+(e2.name==="NotAllowedError"?"permiso denegado.":e2.message)); return; } }
+  running=true; startRec(); ui();
+}
+function stop(){ running=false; stopRec(); ui(); }
+function ui(){
+  $("go").textContent=running?"■ Detener":"▶ Iniciar"; $("go").classList.toggle("on",running);
+  $("dot").classList.toggle("live",running);
+  const s=L(SRC());
+  $("stxt").textContent=running?"Escuchando: "+s[4]+" "+s[5]:"Detenido";
+  [1,2].forEach(n=>{
+    const l=L(n===1?l1.value:l2.value), on=running&&side===n;
+    $("t"+n).classList.toggle("on",on);
+    $("f"+n).textContent=l[4]; $("n"+n).textContent=l[5];
+    $("h"+n).textContent=on?"● Escuchando…":l[6];
+  });
+}
+// tocar una bandera: esa persona habla ahora
+async function talk(n){
+  if(running&&side===n) return;
+  if(running){ stopRec(); side=n; cur=null; startRec(); ui(); render(); }
+  else { side=n; await start(); }
+}
+
+// ---------- eventos ----------
+$("go").onclick=()=>running?stop():start();
+$("t1").onclick=()=>talk(1);
+$("t2").onclick=()=>talk(2);
+function langChanged(){ store.set("p1",l1.value); store.set("p2",l2.value); if(running){ stopRec(); startRec(); } ui(); }
+l1.onchange=langChanged; l2.onchange=langChanged;
+$("cfg").onclick=()=>{const m=$("more");m.style.top=($("bar").offsetHeight+8)+"px";m.style.maxHeight="calc(100vh - "+($("bar").offsetHeight+20)+"px)";m.classList.toggle("open");};
+$("xmore").onclick=()=>$("more").classList.remove("open");
+$("hide").onclick=()=>{document.body.classList.add("clean");$("more").classList.remove("open");};
+$("stage").onclick=()=>{document.body.classList.remove("clean");};
+$("fs").onclick=()=>{ try{ document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen(); }catch(e){} };
+$("camsel").onchange=async e=>{store.set("cam",e.target.value);try{await startCam(e.target.value);}catch(err){showMsg("No se pudo cambiar de cámara.");}};
+$("mir").onchange=e=>{$("cam").classList.toggle("mirror",e.target.checked);store.set("mir",e.target.checked?1:0);};
+$("fit").onchange=e=>{$("cam").classList.toggle("fit",e.target.checked);store.set("fit",e.target.checked?1:0);};
+const root=document.documentElement.style;
+$("size").oninput=e=>{root.setProperty("--fs",e.target.value+"px");store.set("size3",e.target.value);};
+$("bgo").oninput=e=>{root.setProperty("--bg",e.target.value/100);store.set("bgo3",e.target.value);};
+$("bh").oninput=e=>{root.setProperty("--bh",e.target.value+"vh");store.set("bh3",e.target.value);};
+$("orig").onchange=e=>{document.body.classList.toggle("noorig",!e.target.checked);store.set("orig",e.target.checked?1:0);};
+$("wipe").onclick=()=>{ if(!hist.length) return; const m=$("wipe"); if(m.dataset.sure){ wipe(); m.textContent="Limpiar"; delete m.dataset.sure; } else { m.dataset.sure=1; m.textContent="¿Borrar todo?"; setTimeout(()=>{m.textContent="Limpiar";delete m.dataset.sure;},3000); } };
+$("dlgb").onclick=()=>{$("dlg").classList.add("open");const dl=$("dlist");renderDlg();dl.scrollTop=dl.scrollHeight;};
+$("dclose").onclick=()=>$("dlg").classList.remove("open");
+$("dcopy").onclick=async()=>{
+  const txt=hist.map(p=>"["+p.time+"] "+p.flag+" "+p.o+"\n→ "+(p.t||"")).join("\n\n");
+  try{await navigator.clipboard.writeText(txt);showMsg("Diálogo copiado.");}catch(e){showMsg("No se pudo copiar. Usa Ajustes → Descargar .txt");}
+};
+$("tbtn").onclick=()=>{const t=$("ttxt").value; if(t.trim()){ cur=null; show(t,true);} };
+$("ttxt").onkeydown=e=>{if(e.key==="Enter")$("tbtn").click();};
+$("dl").onclick=()=>{
+  if(!log.length){showMsg("Todavía no hay nada transcrito.");return;}
+  const b=new Blob([log.join("\n\n")],{type:"text/plain;charset=utf-8"});
+  const a=document.createElement("a"); a.href=URL.createObjectURL(b);
+  a.download="conversacion_"+new Date().toLocaleDateString().replace(/\//g,"-")+".txt"; a.click();
+};
+document.addEventListener("keydown",e=>{
+  if(e.target.tagName==="INPUT"||e.target.tagName==="SELECT") return;
+  const k=e.key.toLowerCase();
+  if(k==="1") talk(1);
+  else if(k==="2") talk(2);
+  else if(k==="s") talk(side===1?2:1);
+  else if(k==="h") document.body.classList.toggle("clean");
+  else if(k==="f") $("fs").click();
+  else if(k==="d") $("dlgb").click();
+  else if(k===" "){e.preventDefault();$("go").click();}
+});
+let msgT;
+function showMsg(t){const m=$("msg");m.textContent=t;m.style.display="block";clearTimeout(msgT);msgT=setTimeout(()=>m.style.display="none",5000);}
+
+// restaurar ajustes
+[["size","size3"],["bgo","bgo3"],["bh","bh3"]].forEach(([id,k])=>{const v=store.get(k,null);if(v!==null){$(id).value=v;$(id).dispatchEvent(new Event("input"));}});
+[["mir","mir",1],["fit","fit",0],["orig","orig",1]].forEach(([id,k,d])=>{$(id).checked=store.get(k,String(d))==="1";$(id).dispatchEvent(new Event("change"));});
+ui(); render();
+if(!SR) showMsg("Para el reconocimiento de voz usa Google Chrome o Microsoft Edge.");
+(function(){
+start=async function(){if(!SR){showMsg("Este navegador no reconoce voz. Usa Google Chrome o Microsoft Edge.");return;} running=true;startRec();ui();};
+$("camsel").onchange=e=>store.set("cam",e.target.value);
+["camsel","mir","fit"].forEach(id=>{const el=$(id);if(el&&el.parentElement)el.parentElement.style.display="none";});
+const style=document.createElement("style");style.textContent=`#doc-app{display:none;position:fixed;inset:0;z-index:10000;overflow:auto;background:#081019;color:#edf6f8;font:16px system-ui,sans-serif}#doc-app *{box-sizing:border-box}#doc-app header{display:flex;align-items:center;gap:16px;padding:16px 22px;background:#101e2b;border-bottom:1px solid #405362}#doc-app h1{font-size:21px;margin:0}#doc-app main{max-width:1200px;margin:auto;padding:20px;display:grid;grid-template-columns:1fr 1fr;gap:20px}#doc-app section{background:#122330;border:1px solid #405362;border-radius:16px;padding:16px;min-width:0}#doc-app h2{font-size:16px;margin:0 0 12px}#doc-app .preview{aspect-ratio:4/3;max-height:45vh;background:#050b10;border-radius:10px;display:grid;place-items:center;overflow:hidden}#doc-app video,#doc-app canvas{width:100%;height:100%;object-fit:contain;grid-area:1/1}#doc-app .hint{grid-area:1/1;color:#b9cbd3;text-align:center;padding:20px}#doc-app .row{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:12px 0}#doc-app button,#doc-app select,#doc-app textarea{font:inherit;color:#edf6f8;background:#192e3d;border:1px solid #527087;border-radius:9px;padding:9px}#doc-app button{cursor:pointer}#doc-app button.primary{background:#77e0b1;color:#082619;font-weight:700;border:0}#doc-app button:disabled{opacity:.45;cursor:not-allowed}#doc-app label{display:grid;gap:5px;flex:1;min-width:150px}#doc-app textarea{display:block;width:100%;min-height:120px;resize:vertical}#doc-app .result{white-space:pre-wrap;min-height:100px;background:#0b1721;border-radius:9px;padding:12px}#doc-app .note,#doc-state{font-size:13px;color:#b9cbd3;line-height:1.5}#doc-state{min-height:20px}@media(max-width:700px){#doc-app main{grid-template-columns:1fr}#doc-app header{flex-wrap:wrap}}`;document.head.append(style);
+style.textContent += "#doc-app label{min-width:0}#doc-app label select{width:100%;min-width:0;box-sizing:border-box}";
+const mode=document.createElement("button");mode.textContent="📄 Documento";mode.title="Cambiar a traducción de documentos";$("bar").prepend(mode);
+const app=document.createElement("div");app.id="doc-app";
+app.innerHTML=`
+<header><button id="doc-back">← Conversación</button><h1>Traducción de documentos</h1></header>
+<main><section><h2>Cámara</h2><div class="preview">
+<div class="hint" id="doc-hint">Abre la cámara para enfocar un documento</div>
+<video id="doc-video" autoplay playsinline muted hidden></video><canvas id="doc-canvas" hidden></canvas></div><p class="note">Tras capturar, arrastra sobre la foto para reconocer una zona y reemplazar el texto. Reanuda para repetir; revisa el resultado antes de traducir.</p>
+<div class="row"><button class="primary" id="doc-open">Abrir cámara</button><button id="doc-close" disabled>Cerrar cámara</button>
+<select id="doc-dev" aria-label="Cámara"><option value="">Cámara predeterminada</option></select></div>
+<div class="row"><button id="doc-freeze" disabled>Capturar y reconocer</button><button id="doc-resume" disabled>Reanudar</button>
+<button id="doc-live" disabled>Traducir en vivo</button></div><p id="doc-state" role="status"></p></section>
+<section><h2>Texto y traducción</h2><div class="row"><label>Idioma original<select id="doc-src"></select></label>
+<label>Traducir a<select id="doc-dst"></select></label></div><label>Texto reconocido (editable)<textarea id="doc-in"></textarea></label>
+<div class="row"><button class="primary" id="doc-translate">Traducir texto</button></div><h2>Traducción</h2>
+<div class="result" id="doc-out"></div><p class="note">La traducción envía el texto a los mismos servicios en línea de esta página. La cámara solo se activa al abrirla.</p>
+</section></main>`;document.body.append(app);
+const q=id=>document.getElementById("doc-"+id), video=q("video"), canvas=q("canvas");
+q("src").innerHTML=l1.innerHTML;q("dst").innerHTML=l2.innerHTML;
+let camera=null, revision=0, live=false, timer=null, frozen=false, lastText="";
+function status(t){q("state").textContent=t;}
+function controls(){q("open").disabled=!!camera;q("close").disabled=!camera;q("freeze").disabled=!camera||frozen;q("resume").disabled=!camera||!frozen;q("live").disabled=!camera||frozen;q("live").textContent=live?"Detener traducción en vivo":"Traducir en vivo";}
+function stopLive(){live=false;clearTimeout(timer);controls();}
+function closeCamera(){revision++;stopLive();if(camera)camera.getTracks().forEach(t=>t.stop());camera=null;video.srcObject=null;video.hidden=true;canvas.hidden=true;q("hint").hidden=false;frozen=false;controls();}
+async function openCamera(){
+closeCamera();const token=revision;status("Abriendo cámara…");
+try{const id=q("dev").value;const s=await navigator.mediaDevices.getUserMedia({video:{...(id?{deviceId:{exact:id}}:{facingMode:"environment"}),width:{ideal:1920},height:{ideal:1080}},audio:false});
+if(token!==revision||app.style.display!=="block"){s.getTracks().forEach(t=>t.stop());return;}
+camera=s;video.srcObject=s;video.hidden=false;q("hint").hidden=true;controls();status("Cámara abierta. Enfoca el documento.");
+const devices=(await navigator.mediaDevices.enumerateDevices()).filter(d=>d.kind==="videoinput");
+if(token!==revision)return;const current=s.getVideoTracks()[0].getSettings().deviceId;q("dev").innerHTML='<option value="">Cámara predeterminada</option>';
+devices.forEach((d,i)=>q("dev").add(new Option(d.label||"Cámara "+(i+1),d.deviceId)));q("dev").value=current||"";
+}catch(e){if(token===revision)status("No se pudo abrir la cámara: "+e.message);}
+}
+mode.onclick=()=>{if(running)stop();if(stream){stream.getTracks().forEach(t=>t.stop());stream=null;$("cam").srcObject=null;$("empty").style.display="";}q("src").value=l1.value;q("dst").value=l2.value;app.style.display="block";status("Abre la cámara cuando quieras traducir un documento.");};
+q("back").onclick=()=>{closeCamera();app.style.display="none";mode.focus();};q("open").onclick=openCamera;q("close").onclick=()=>{closeCamera();status("Cámara cerrada.");};
+q("dev").onchange=()=>{if(camera)openCamera();};window.addEventListener("pagehide",closeCamera);
+app.addEventListener("keydown",e=>e.stopPropagation());
+let ocrLoad;
+function loadOCR(){
+if(window.Tesseract)return Promise.resolve();
+if(!ocrLoad)ocrLoad=new Promise((resolve,reject)=>{const s=document.createElement("script");s.src="https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js";s.onload=resolve;s.onerror=()=>reject(new Error("No se pudo cargar el reconocimiento. Comprueba la conexión."));document.head.append(s);}).catch(e=>{ocrLoad=null;throw e;});
+return ocrLoad;
+}
+function prepare(input){const out=document.createElement("canvas"),scale=Math.min(2,Math.max(1,1600/input.width));out.width=Math.round(input.width*scale);out.height=Math.round(input.height*scale);const ctx=out.getContext("2d");ctx.filter="grayscale(1) contrast(1.25)";ctx.drawImage(input,0,0,out.width,out.height);return out;} async function recognizeEnhanced(worker,input){const token=revision,active=()=>frozen&&token===revision,old=document.getElementById("ocrAlternative");if(active()&&old)old.remove();const main=await worker.recognize(prepare(input));if(!active())return main;try{const raw=document.createElement("canvas"),k=Math.min(2,Math.max(1,1600/input.width));raw.width=Math.round(input.width*k);raw.height=Math.round(input.height*k);raw.getContext("2d").drawImage(input,0,0,raw.width,raw.height);await worker.setParameters({tessedit_pageseg_mode:"11"});const other=await worker.recognize(raw),alt=other.data.text.trim();if(!main.data.text.trim()&&alt)return other;if(active()&&alt&&alt!==main.data.text.trim()){const box=document.createElement("details"),s=document.createElement("summary"),p=document.createElement("textarea");box.id="ocrAlternative";box.open=true;box.style.margin="8px 0";s.textContent="Otra lectura: compara y copia lo útil (puede tener errores)";p.readOnly=true;p.rows=4;p.value=alt;p.style.width="100%";box.append(s,p);q("in").insertAdjacentElement("afterend",box);const obs=new MutationObserver(()=>{if(!active()){box.remove();obs.disconnect()}});obs.observe(canvas,{attributes:true,attributeFilter:["hidden"]});}}catch(e){}return main;} async function scan(input=null){
+if(!input){if(!video.videoWidth)throw new Error("Espera a que la cámara esté lista.");
+canvas.width=video.videoWidth;canvas.height=video.videoHeight;canvas.getContext("2d").drawImage(video,0,0);input=canvas;}
+const source=q("src").value.toLowerCase(),base=source.split("-")[0];
+const langs={es:"spa",en:"eng",zh:"chi_sim",cmn:"chi_sim",fr:"fra",de:"deu",pt:"por",it:"ita",ja:"jpn",ko:"kor",ru:"rus",ar:"ara",hi:"hin"};
+const lang=(source.startsWith("zh-tw")||source.startsWith("zh-hk")||source.includes("hant"))?"chi_tra":langs[base];
+if(!lang)throw new Error("Reconocimiento no disponible para este idioma. Puedes escribir el texto manualmente.");
+status("Cargando reconocimiento y datos de idioma...");
+await loadOCR();
+const worker=await Tesseract.createWorker(lang);
+try{return (await recognizeEnhanced(worker,input)).data.text.trim();}finally{await worker.terminate();}
+}
+q("freeze").onclick=async()=>{stopLive();frozen=true;controls();const token=revision;status("Reconociendo texto…");
+try{canvas.style.pointerEvents="none";const pending=scan();canvas.hidden=false;video.hidden=true;const t=await pending;if(token!==revision||!frozen)return;canvas.hidden=false;video.hidden=true;q("in").value=t;status(t?"Revisa el texto y pulsa Traducir texto.":"No se detectó texto. Ajusta el enfoque o escríbelo.");}
+catch(e){if(token===revision)status(e.message);}finally{if(token===revision)canvas.style.pointerEvents="";}};
+const preview=canvas.parentElement,box=document.createElement("div");preview.style.position="relative";box.style.cssText="position:absolute;border:2px solid #78daa5;box-sizing:border-box;pointer-events:none;display:none;z-index:2";preview.append(box);let dragStart=null,cropBusy=false;canvas.style.cursor="crosshair";canvas.style.touchAction="none";function cropPoint(e){const r=canvas.getBoundingClientRect(),s=Math.min(r.width/canvas.width,r.height/canvas.height),ox=r.left+(r.width-canvas.width*s)/2,oy=r.top+(r.height-canvas.height*s)/2;return {x:Math.max(0,Math.min(canvas.width,(e.clientX-ox)/s)),y:Math.max(0,Math.min(canvas.height,(e.clientY-oy)/s))};}function showCrop(a,b){const r=canvas.getBoundingClientRect(),pr=preview.getBoundingClientRect(),s=Math.min(r.width/canvas.width,r.height/canvas.height),ox=r.left-pr.left+(r.width-canvas.width*s)/2,oy=r.top-pr.top+(r.height-canvas.height*s)/2;box.style.left=(ox+Math.min(a.x,b.x)*s)+"px";box.style.top=(oy+Math.min(a.y,b.y)*s)+"px";box.style.width=(Math.abs(a.x-b.x)*s)+"px";box.style.height=(Math.abs(a.y-b.y)*s)+"px";box.style.display="block";}canvas.onpointerdown=e=>{if(!frozen||cropBusy)return;dragStart=cropPoint(e);canvas.setPointerCapture(e.pointerId);showCrop(dragStart,dragStart);};canvas.onpointermove=e=>{if(dragStart)showCrop(dragStart,cropPoint(e));};canvas.onpointercancel=()=>{dragStart=null;box.style.display="none";};new MutationObserver(()=>{if(canvas.hidden){box.style.display="none";dragStart=null;}}).observe(canvas,{attributes:true,attributeFilter:["hidden"]});canvas.onpointerup=async e=>{if(!dragStart||!frozen||cropBusy)return;const a=dragStart,p=cropPoint(e);showCrop(a,p);dragStart=null;const x=Math.floor(Math.min(a.x,p.x)),y=Math.floor(Math.min(a.y,p.y)),w=Math.ceil(Math.abs(a.x-p.x)),h=Math.ceil(Math.abs(a.y-p.y));if(w<20||h<20){box.style.display="none";status("Arrastra un área mayor.");return;}const crop=document.createElement("canvas");crop.width=w;crop.height=h;crop.getContext("2d").drawImage(canvas,x,y,w,h,0,0,w,h);cropBusy=true;const token=++revision;status("Reconociendo la selección...");try{const t=await scan(crop);if(token===revision&&frozen){q("in").value=t;status(t?"Revisa el texto antes de traducir.":"No se detectó texto. Ajusta la selección.");}}catch(e){if(token===revision)status(e.message);}finally{cropBusy=false;}};q("resume").onclick=()=>{revision++;frozen=false;canvas.hidden=true;video.hidden=false;controls();status("Cámara en directo.");};
+q("translate").onclick=async()=>{stopLive();const t=q("in").value.trim();if(!t){status("Escribe o reconoce un texto primero.");return;}const token=revision;q("translate").disabled=true;status("Traduciendo…");
+try{const out=await translate(t,q("src").value,q("dst").value);if(token===revision&&q("in").value.trim()===t){q("out").textContent=out;status(out?"Traducción lista.":"No se pudo traducir.");}}
+catch(e){if(token===revision)status("No se pudo traducir: "+e.message);}finally{q("translate").disabled=false;}};
+q("in").oninput=()=>{stopLive();lastText="";};q("src").onchange=q("dst").onchange=()=>{stopLive();lastText="";};
+async function tick(token){if(!live||token!==revision)return;
+try{const t=await scan();if(!live||token!==revision)return;if(t&&t!==lastText){lastText=t;q("in").value=t;status("Traduciendo…");const out=await translate(t,q("src").value,q("dst").value);if(!live||token!==revision)return;q("out").textContent=out;status(out?"Traducción en vivo.":"No se pudo traducir.");}}
+catch(e){if(token===revision){stopLive();status(e.message);}return;}if(live&&token===revision)timer=setTimeout(()=>tick(token),5000);}
+q("live").onclick=()=>{if(live){stopLive();status("Traducción en vivo detenida.");return;}lastText="";live=true;controls();tick(revision);};
+controls();
+})();
+}
+</script>
+<style id="ui-refresh">
+#stage{background:#081019}
+#empty{background:radial-gradient(circle at 50% 10%,#203344 0,#0b141e 65%);color:#b6c7d2;padding:76px 24px 24px}
+#empty b{font-size:clamp(24px,3vw,36px);letter-spacing:-.03em;color:#f4f9fb;margin-bottom:10px}
+#bar{background:rgba(10,18,27,.96);border-bottom:1px solid #293b49;box-shadow:0 8px 24px #0005;padding:10px 16px;gap:10px}
+#bar button,#bar summary{border-radius:12px;min-height:44px}
+#go{background:#77e0b5;color:#08291e;padding:10px 20px;box-shadow:0 5px 18px #46cb9133}
+#go.on{background:#ff7771;color:#2c0b0a}
+#status{color:#a8bdc8;font-weight:600;padding:0 5px}
+#bar .ui-menu{position:relative}
+#bar .ui-menu summary{display:flex;align-items:center;cursor:pointer;list-style:none;background:#192834;color:#edf6f8;border:1px solid #405362;padding:9px 15px;font-weight:700}
+#bar .ui-menu summary::-webkit-details-marker{display:none}
+#bar .ui-menu[open] summary{border-color:#77e0b5;background:#253b47}
+#bar .ui-panel{position:absolute;top:calc(100% + 10px);right:0;width:min(380px,calc(100vw - 32px));padding:12px;display:grid;gap:8px;background:#16232e;border:1px solid #405362;border-radius:16px;box-shadow:0 16px 40px #0009;z-index:10}
+#bar .lang-panel{left:0;right:auto}
+#bar .ui-panel label{display:flex;flex-direction:column;gap:5px;color:#b9cbd3}
+#bar .ui-panel label span.lg{display:block}
+#bar .ui-panel select{width:100%;min-width:0;background:#0c1822;border-color:#405362}
+#bar .action-panel button{width:100%;text-align:left;background:#20313e;border-color:#405362}
+#bar .action-panel button:hover,#bar .ui-menu summary:hover{background:#304957}
+#more{background:#16232ef5;border:1px solid #405362;box-shadow:0 16px 40px #0009}
+#subs{background:rgba(9,18,27,.96);border-top:1px solid #344854}
+#talk{gap:12px;padding:14px 16px 8px}
+.tb{min-height:68px;border-radius:18px;background:#162936;border-color:#425b69;transition:transform .15s,border-color .15s}
+.tb:hover{transform:translateY(-2px);border-color:#8de7c3}
+.tb:focus-visible,#bar button:focus-visible,#bar summary:focus-visible,select:focus-visible{outline:3px solid #8de7c3;outline-offset:2px}
+#box{padding:12px 20px 20px}
+.ph{border-radius:18px;background:#20313e;box-shadow:0 4px 14px #0003}
+#hello{color:#9eb5c1}
+@media(max-width:600px){#bar{padding:8px;gap:6px}#bar .ui-menu summary{padding:8px 10px}#status{font-size:12px}#talk{gap:8px;padding:10px 8px}#empty{padding-top:72px}.tb{min-height:62px}}
+</style>
+<script>
+(function(){
+const bar=document.getElementById('bar');
+const labels=Array.from(bar.querySelectorAll(':scope > label'));
+if(labels.length){
+const menu=document.createElement('details');menu.className='ui-menu';
+const summary=document.createElement('summary');summary.textContent='Idiomas ▾';
+const panel=document.createElement('div');panel.className='ui-panel lang-panel';
+bar.insertBefore(menu,labels[0]);menu.append(summary,panel);
+labels.forEach(label=>panel.appendChild(label));
+}
+const actions=document.createElement('details');actions.className='ui-menu';
+const summary=document.createElement('summary');summary.textContent='Opciones ▾';
+const panel=document.createElement('div');panel.className='ui-panel action-panel';
+actions.append(summary,panel);bar.appendChild(actions);
+['fs','dlgb','wipe','hide','cfg'].forEach(id=>{const node=document.getElementById(id);if(node)panel.appendChild(node);});
+const menus=Array.from(bar.querySelectorAll('.ui-menu'));
+menus.forEach(menu=>menu.addEventListener('toggle',()=>{if(menu.open)menus.forEach(other=>{if(other!==menu)other.open=false;});}));
+document.addEventListener('pointerdown',event=>{menus.forEach(menu=>{if(!menu.contains(event.target))menu.open=false;});});
+document.addEventListener('keydown',event=>{if(event.key==='Escape')menus.forEach(menu=>menu.open=false);});
+actions.addEventListener('click',event=>{const button=event.target.closest('button');if(button&&button.id!=='wipe')actions.open=false;});
+})();
+</script>
+<script>
+</script>
+<style id="mobile-conversation">
+@media(max-width:600px){#empty{display:none!important}#subs{top:var(--voice-top,64px);bottom:0;height:auto!important}body.clean #subs{top:0}#more .row:has(#bh){display:none}}
+</style>
+<script>
+(()=>{const bar=document.getElementById("bar");if(!bar)return;const update=()=>document.documentElement.style.setProperty("--voice-top",bar.offsetHeight+"px");if(window.ResizeObserver)new ResizeObserver(update).observe(bar);window.addEventListener("resize",update);update();})();
+</script>
+<style>
+@media(max-width:600px){#bar .ui-panel{position:fixed;top:var(--voice-top,64px);left:8px;right:8px;width:auto;max-height:calc(100vh - var(--voice-top,64px) - 64px);overflow-y:auto}#box{padding-bottom:70px}}
+</style>
+<style>@media(max-width:380px){#bar{gap:4px;padding:6px}#bar>button,#bar>.ui-menu>summary{font-size:12px;padding:8px 6px;min-height:44px}#status{font-size:11px;margin-left:0}}</style>
+<style id="compact-talk">#talk{gap:6px;padding:6px 8px}.tb{min-height:44px;padding:4px 6px;gap:6px;border-radius:12px;border-width:1px;font-size:14px}.tb .fl{font-size:18px}.tb small{font-size:10px;white-space:nowrap}</style>
+<style id="desktop-conversation">@media(min-width:601px){#empty{top:var(--voice-top,64px);bottom:auto;height:64px;padding:6px 12px;font-size:13px;line-height:1.15}#empty b{font-size:18px;line-height:1.15;margin-bottom:2px}#subs{top:calc(var(--voice-top,64px) + 64px);bottom:0;height:auto!important}body.clean #empty{display:none}body.clean #subs{top:0}#more .row:has(#bh){display:none}}</style>
+<style>#restoreClean{display:none;position:fixed;right:12px;bottom:calc(70px + env(safe-area-inset-bottom));z-index:10000;min-height:44px;padding:8px 14px;border:1px solid #72cbb0;border-radius:12px;background:#1b3443;color:#edf6f8;font-size:14px;font-weight:700;box-shadow:0 4px 14px #0006;cursor:pointer}body.clean #restoreClean{display:block}#restoreClean:focus-visible{outline:3px solid #8de7c3;outline-offset:2px}</style>
+<button id="restoreClean" type="button" onclick="document.body.classList.remove('clean')">Volver a controles</button>
+</body>
+</html>
