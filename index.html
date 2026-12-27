@@ -532,5 +532,30 @@ actions.addEventListener('click',event=>{const button=event.target.closest('butt
 <style id="desktop-conversation">@media(min-width:601px){#empty{top:var(--voice-top,64px);bottom:auto;height:64px;padding:6px 12px;font-size:13px;line-height:1.15}#empty b{font-size:18px;line-height:1.15;margin-bottom:2px}#subs{top:calc(var(--voice-top,64px) + 64px);bottom:0;height:auto!important}body.clean #empty{display:none}body.clean #subs{top:0}#more .row:has(#bh){display:none}}</style>
 <style>#restoreClean{display:none;position:fixed;right:12px;bottom:calc(70px + env(safe-area-inset-bottom));z-index:10000;min-height:44px;padding:8px 14px;border:1px solid #72cbb0;border-radius:12px;background:#1b3443;color:#edf6f8;font-size:14px;font-weight:700;box-shadow:0 4px 14px #0006;cursor:pointer}body.clean #restoreClean{display:block}#restoreClean:focus-visible{outline:3px solid #8de7c3;outline-offset:2px}</style>
 <button id="restoreClean" type="button" onclick="document.body.classList.remove('clean')">Volver a controles</button>
+<style id="compact-title">
+#compactTitle{display:none}
+@media (min-width:601px){
+  #empty{display:none!important}
+  #subs{top:var(--voice-top,64px)!important}
+  body.clean #subs{top:0!important}
+  #compactTitle{display:block;flex:1 1 160px;min-width:0;text-align:center;color:#b6c7d2;font-size:12px;line-height:1.15}
+  #compactTitle b{display:block;font-size:16px;color:#f4f9fb}
+  #bar .sep{display:none}
+}
+@media (min-width:1000px){
+  #compactTitle{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:min(34vw,400px);pointer-events:none}
+  #bar .sep{display:block}
+}
+</style>
+<script>
+  (function(){
+    const bar=document.getElementById('bar'), empty=document.getElementById('empty');
+    if(!bar || !empty) return;
+    const title=document.createElement('div');
+    title.id='compactTitle';
+    title.innerHTML=empty.innerHTML;
+    bar.insertBefore(title,bar.querySelector('.sep'));
+  })();
+</script>
 </body>
 </html>
